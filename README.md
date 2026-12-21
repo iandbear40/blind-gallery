@@ -6,32 +6,31 @@ two melodies), guess which one a person made, rate how much they like each, then
 reveal and rate again. No sign-in and no names.
 
 - Student page: https://iandbear40.github.io/blind-gallery/
-- Projector view: https://iandbear40.github.io/blind-gallery/#host
-- Reveal code: shown on the reveal slide of the Chapter 1 deck.
+- Instructor links: `teacher.html#start/<PIN>` (QR code and countdown) and
+  `teacher.html#results/<PIN>` (class results). The ready-made links with your PIN are on
+  slides 9 and 13 of the Chapter 1 deck; don't post them for students.
 
-## How the class results work
+## How a class runs
 
-The page works by itself: each phone keeps its own answers, students unlock the reveal by
-typing the code from the screen, and the projector view can add show-of-hands counts.
+1. Click **Start the vote** (slide 9). The projector shows the QR code, a 10-minute countdown
+   and how many phones have sent answers. Add `/15` to the end of the link for 15 minutes.
+2. Students vote on their phones; no sign-in, no names.
+3. When the countdown ends (or you click **End voting now**), voting closes and every phone
+   sends what it has.
+4. Click **Show class results** (slide 13, or the button on the countdown screen). The projector
+   shows who made each work and how the class voted, and every phone shows the answers so
+   students can rate each work again. Liking before and after the reveal updates live.
 
-To get **live class totals** on the projector, connect a Google Sheet once:
+Open the start link again for the next section: it begins a new count. Earlier votes stay in
+the Sheet. If you reopen it after closing but before showing results, it keeps the current class.
 
-1. Create a Google Sheet (for example "Blind gallery votes").
-2. In the Sheet: **Extensions → Apps Script**. Delete what is there and paste
-   `apps-script/Code.gs` from this repository.
-3. Change `HOST_PIN` near the top to a number only you know, then **Save**.
-4. **Deploy → New deployment →** gear icon **→ Web app**.
-   *Execute as:* **Me**. *Who has access:* **Anyone**. Click **Deploy** and authorize.
-5. Copy the **Web app URL** (it ends in `/exec`) and paste it between the quotes in
-   `config.js` in this repository.
-6. On the projector view, type the PIN in the "Instructor PIN" box once.
+## The Google Sheet
 
-If your university account doesn't offer "Anyone" in step 4, deploy the same script
-from a personal Google account instead.
-
-Each phone becomes one row in the "Votes" tab of the Sheet: a random ID, the class
-session, the guesses, how sure, and liking before and after the reveal.
-**New class** on the projector starts a fresh count without deleting earlier rows.
+Votes go to a Google Sheet through `apps-script/Code.gs` (Extensions → Apps Script, deployed as
+a web app: Execute as Me, access Anyone). Set `HOST_PIN` in the script; its web app URL goes in
+`config.js`. Each phone is one row in the "Votes" tab: a random ID, the class session, the
+guesses, how sure, and liking before and after the reveal. If you edit the script, use
+Deploy → Manage deployments → New version so the URL stays the same.
 
 ## Credits
 

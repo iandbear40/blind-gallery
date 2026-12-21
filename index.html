@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Human or AI? A blind gallery</title>
+<meta name="robots" content="noindex">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap" rel="stylesheet">
@@ -106,16 +107,9 @@ const ROUNDS = [
     A: { kind: "audio", src: "media/melody-A.mp3" },
     B: { kind: "audio", src: "media/melody-B.mp3" } }
 ];
-const blank = () => ({ g: "", c: 0, la: 0, lb: 0, r: false, aa: 0, ab: 0 });
-const newId = () => "s" + Array.from(crypto.getRandomValues(new Uint8Array(12)), b => (b % 36).toString(36)).join("");
-const fresh = () => ({ step: 0, b: { poem: blank(), paint: blank(), mel: blank() }, locked: false, key: "", s: "", id: newId(), dirty: false });
-const LS = "blind-gallery-ch1-v2";
-let state = fresh(), answers = null;
-const isHost = () => location.hash === "#host";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const safeUrl = u => /^https:\/\//.test(u || "") ? u : "";
-
 function decode(key) {
   try {
     const bytes = Uint8Array.from(atob(KEY_DATA), c => c.charCodeAt(0));
@@ -126,19 +120,10 @@ function decode(key) {
     return j && j.ok === "bg1" ? j : null;
   } catch (e) { return null; }
 }
-function save() { try { localStorage.setItem(LS, JSON.stringify(state)); } catch (e) {} }
-function load() {
-  let s = null; try { s = JSON.parse(localStorage.getItem(LS) || "null"); } catch (e) { s = null; }
-  if (s && s.b) state = Object.assign(fresh(), s);
-  if (!/^s[a-z0-9]{7,31}$/.test(state.id || "")) state.id = newId();
-  if (state.key) answers = decode(state.key);
-}
-
-/* ---------- live class results through the instructor's Google Sheet (config.js) ---------- */
+/* class results go through the instructor's Google Sheet (config.js) */
 const API = String(window.GALLERY_API || "").trim();
 const hasApi = /^https:\/\/script\.google(usercontent)?\.com\//.test(API) || /^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(API);
 const SPEED = /[?&]fast\b/.test(location.search) ? 0.1 : 1; // test hook: shorter polling
-let live = { s: "", revealed: false, code: "" }, online = null, classRes = null, sending = false, sendTimer = 0, tickTimer = 0;
 async function apiGet(a) {
   const r = await fetch(API + (API.includes("?") ? "&" : "?") + "a=" + a + "&t=" + Date.now(), { cache: "no-store" });
   if (!r.ok) throw new Error("http " + r.status);
@@ -149,56 +134,77 @@ async function apiPost(o) {
   if (!r.ok) throw new Error("http " + r.status);
   return r.json();
 }
-function setOnline(ok) {
-  online = ok; const p = $("live");
-  p.textContent = !hasApi ? "Working on this device" : ok === null ? "Connecting…" : ok ? (isHost() ? "Connected to your Google Sheet" : "Connected to the class") : "Offline: working on this device";
-  p.classList.toggle("on", !!(hasApi && ok));
+const REVEAL = "TASTE", CLOSED = "CLOSED"; // the server keeps one word: CLOSED = voting over, TASTE = answers shown
+const blank = () => ({ g: "", c: 0, la: 0, lb: 0, r: false, aa: 0, ab: 0 });
+const newId = () => "s" + Array.from(crypto.getRandomValues(new Uint8Array(12)), b => (b % 36).toString(36)).join("");
+const fresh = () => ({ step: 0, b: { poem: blank(), paint: blank(), mel: blank() }, locked: false, key: "", s: "", id: newId(), dirty: false, at: 0 });
+const LS = "blind-gallery-ch1-v3";
+let state = fresh(), answers = null, closed = false, online = null, serverOpen = null, classRes = null, sending = false, sendTimer = 0, tickTimer = 0;
+function save() { try { localStorage.setItem(LS, JSON.stringify(state)); } catch (e) {} }
+function load() {
+  let s = null; try { s = JSON.parse(localStorage.getItem(LS) || "null"); } catch (e) { s = null; }
+  if (s && s.b) state = Object.assign(fresh(), s);
+  if (!/^s[a-z0-9]{7,31}$/.test(state.id || "")) state.id = newId();
+  if (state.key) answers = decode(state.key);
+  // a ballot from an earlier day that never reached a class is dropped, so it can't join a later class
+  if (!answers && state.at && Date.now() - state.at > 6 * 3600e3) { const id = state.id; state = fresh(); state.id = id; save(); }
 }
-function applyState(d) {
+const answeredAny = () => ROUNDS.some(r => state.b[r.id].g);
+function setPill() {
+  const p = $("live");
+  p.textContent = !hasApi ? "Working on this device" : online === null ? "Connecting…" : online === false ? "Offline: answers saved on this phone"
+    : answers ? "Results are in" : state.locked ? (state.dirty ? "Sending your answers…" : "Your answers are in ✓") : serverOpen ? "Voting is open" : "Waiting for the vote to open";
+  p.classList.toggle("on", !!(hasApi && online && (serverOpen || state.locked || answers)));
+}
+function apply(d) {
   if (!d || !d.s) return;
-  const was = live.s;
-  live = { s: String(d.s), revealed: !!d.revealed, code: String(d.code || "") };
-  if (isHost()) { if (was && was !== live.s) { hostAnswers = null; showVotes = false; } if (live.revealed && !hostAnswers) hostAnswers = decode(live.code); return; }
-  if (live.revealed && state.locked && !answers) {
-    const a = decode(live.code);
-    if (a) { answers = a; state.key = live.code.toUpperCase(); state.step = Math.max(state.step, 5); save(); render(); scrollTo(0, 0); }
+  serverOpen = !d.revealed;
+  const mine = !!state.s && state.s === d.s;
+  if (serverOpen) {
+    if (!answers && state.s !== d.s) { state.s = d.s; if (state.locked) state.dirty = true; save(); } // join the open vote (or move a waiting ballot into it)
+    return;
   }
+  if (!mine || answers) return;
+  // this phone's vote has closed: send whatever is answered, then show the answers once the instructor opens the results
+  if (!state.locked && answeredAny()) { state.locked = true; state.at = Date.now(); state.dirty = true; save(); }
+  closed = true;
+  const a = decode(d.code);
+  if (a) { answers = a; state.key = String(d.code).toUpperCase(); state.step = 5; save(); render(); scrollTo(0, 0); return; }
+  if (state.step < 4) { state.step = 4; save(); render(); scrollTo(0, 0); } else if (state.step === 4) render();
 }
 function ballot() { const b = {}; for (const r of ROUNDS) { const x = state.b[r.id]; b[r.id] = { g: x.g, c: x.c, la: x.la, lb: x.lb, aa: x.aa, ab: x.ab, r: !!x.r }; } return b; }
 async function sendVote() {
-  if (!hasApi || !state.locked || !state.dirty || sending) return;
+  if (!hasApi || !state.locked || !state.dirty || sending || !state.s) return;
   sending = true;
   try {
-    if (!state.s) { const d = await apiGet("state"); applyState(d); if (!live.s) throw new Error("no session"); state.s = live.s; save(); }
     const r = await apiPost({ a: "vote", s: state.s, id: state.id, b: ballot() });
-    if (r && r.ok) { state.dirty = false; save(); setOnline(true); } else setOnline(false);
-  } catch (e) { setOnline(false); }
-  sending = false;
+    if (r && r.ok) { state.dirty = false; save(); online = true; }
+  } catch (e) { online = false; }
+  sending = false; setPill(); if (state.step === 4) render();
 }
 function queueVote(ms) { state.dirty = true; save(); clearTimeout(sendTimer); sendTimer = setTimeout(sendVote, ms || 0); }
 async function tick() {
   clearTimeout(tickTimer);
-  let wait = 20000;
+  let wait = 7000 + Math.random() * 3000;
   if (hasApi) {
     try {
-      if (isHost()) { const d = await apiGet("results"); classRes = d; applyState(d); setOnline(!d.error); hostUpdate(); wait = 4000; }
+      if (!answers) { const d = await apiGet("state"); online = !d.error; apply(d); if (state.locked && state.dirty) await sendVote(); }
       else {
-        if (state.locked && state.dirty) await sendVote();
-        if (state.step === 4) { applyState(await apiGet("state")); setOnline(true); wait = 6000 + Math.random() * 3000; }
-        else if (state.step >= 5) { const d = await apiGet("results"); if (d && !d.error && (!state.s || d.s === state.s)) classRes = d; setOnline(!d.error); updateMini(); wait = 20000; }
-        else if (online === null) { applyState(await apiGet("state")); setOnline(true); }
+        if (state.dirty) await sendVote();
+        const d = await apiGet("results"); online = !d.error; if (!d.error && d.s === state.s) classRes = d; updateBars(); wait = 20000;
       }
-    } catch (e) { setOnline(false); wait = isHost() ? 5000 : 8000 + Math.random() * 4000; }
+    } catch (e) { online = false; wait = 8000 + Math.random() * 4000; }
+    setPill();
   }
   tickTimer = setTimeout(tick, wait * SPEED);
 }
-function updateMini() { if (answers) for (const r of ROUNDS) { const c = $("cb-" + r.id); if (c) c.innerHTML = classBars(r.id); } }
+function updateBars() { if (answers) for (const r of ROUNDS) { const c = $("cb-" + r.id); if (c) c.innerHTML = classBars(r.id); } }
 
-/* ---------- student view ---------- */
-const STEPS = ["Poems", "Paintings", "Melodies", "Lock", "Reveal"];
+/* ---------- views ---------- */
+const STEPS = ["Poems", "Paintings", "Melodies", "Send", "Results"];
 function drawSteps() {
   const at = state.step <= 2 ? state.step : state.step === 3 || state.step === 4 ? 3 : 4;
-  $("steps").innerHTML = isHost() ? "<span class='now'>Projector view</span>" : STEPS.map((s, i) => `<span class="${i === at ? "now" : i < at ? "done" : ""}">${s}</span>`).join("");
+  $("steps").innerHTML = STEPS.map((s, i) => `<span class="${i === at ? "now" : i < at ? "done" : ""}">${s}</span>`).join("");
 }
 function seg(name, opts, val) { return `<div class="seg" role="group" aria-label="${esc(name)}">` + opts.map(([v, t]) => `<button type="button" data-k="${esc(name)}" data-v="${esc(v)}" aria-pressed="${String(val) === String(v)}">${esc(t)}</button>`).join("") + "</div>"; }
 const FIVE = [[1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"]];
@@ -221,29 +227,31 @@ function roundView(i) {
   <div class="nav"><button class="btn ghost" data-go="${i - 1}" ${i === 0 ? "disabled" : ""}>Back</button><button class="btn" data-go="${i + 1}" ${done ? "" : "disabled"}>${i < 2 ? "Next pair" : "Review my answers"}</button></div></div>`;
 }
 const gl = g => g === "U" ? "Not sure" : g;
-function lockView() {
-  return `<div class="card"><h2 class="big">Ready to lock in?</h2><p class="muted">Once locked, your first impressions can't be changed. That's the point.</p>
+function sendView() {
+  return `<div class="card"><h2 class="big">Send your answers?</h2><p class="muted">Once sent, your first impressions can't be changed. That's the point.</p>
   <div class="summary">${ROUNDS.map(r => { const b = state.b[r.id]; return `<div><span><b>${r.title}</b></span><span>Human: <b>${gl(b.g)}</b> · sure ${b.c}/5 · like A ${b.la}, B ${b.lb}</span></div>`; }).join("")}</div>
-  <div class="nav"><button class="btn ghost" data-go="2">Back</button><button class="btn" data-act="lock">Lock my answers</button></div></div>`;
+  <div class="nav"><button class="btn ghost" data-go="2">Back</button><button class="btn" data-act="lock">Send my answers</button></div></div>`;
 }
 function waitView() {
-  return `<div class="card"><h2 class="big">Locked in. Eyes on the projector.</h2>
-  <p>${hasApi ? "Your instructor will reveal who made each work. If your phone is connected, the reveal appears here by itself within about 10 seconds; otherwise, type the reveal code shown on the screen." : "When your instructor reveals who made each work, type the reveal code shown on the screen."}</p>
-  <div class="codebox"><label class="sr" for="code" style="position:absolute;left:-9999px">Reveal code</label><input id="code" autocomplete="off" placeholder="Code" maxlength="12"><button class="btn" data-act="code">Reveal</button></div>
-  <p class="muted" id="codeMsg" aria-live="polite"></p></div>`;
+  const sent = state.locked && !state.dirty;
+  const head = !state.locked ? "Voting has closed." : closed ? "Voting has closed. Your answers are in." : "Your answers are in. Eyes on the screen.";
+  const status = !state.locked ? "" : !hasApi ? "" : sent ? `<p class="right">Sent ✓</p>` : online === false ? `<p class="muted">Saved on this phone. It will be sent when the connection comes back.</p>` : `<p class="muted">Sending…</p>`;
+  return `<div class="card"><h2 class="big">${head}</h2>${status}
+  <p>${hasApi ? "When your instructor shows the results, the answers appear here by themselves." : "When your instructor reveals who made each work, type the reveal code shown on the screen."}</p>
+  ${hasApi ? "" : `<div class="codebox"><label for="code" style="position:absolute;left:-9999px">Reveal code</label><input id="code" autocomplete="off" placeholder="Code" maxlength="12"><button class="btn" data-act="code">Reveal</button></div><p class="muted" id="codeMsg" aria-live="polite"></p>`}</div>`;
 }
 function classBars(rid) {
   const S = answers && classRes && !classRes.error && classRes.rounds ? classRes.rounds[rid] : null; if (!S) return "";
   const h = answers.rounds[rid].human, n = S.A + S.B + S.U; if (!n) return "";
   const right = S[h] || 0, uns = S.U, wrong = n - right - uns;
   const row = (t, v, c) => `<div class="brow"><span>${t}</span><div class="btrack"><i class="${c}" style="width:${(100 * v / n).toFixed(0)}%"></i></div><b>${Math.round(100 * v / n)}%</b></div>`;
-  return `<div class="bars"><div class="muted">Class so far (${n} phone${n === 1 ? "" : "s"})</div>${row("Spotted the human", right, "g")}${row("Picked the AI", wrong, "")}${row("Not sure", uns, "n")}</div>`;
+  return `<div class="bars"><div class="muted">The class (${n} phone${n === 1 ? "" : "s"})</div>${row("Spotted the human", right, "g")}${row("Picked the AI", wrong, "")}${row("Not sure", uns, "n")}</div>`;
 }
 function revealView() {
   const R = answers.rounds;
   return `<div class="reveal"><div class="card"><h2 class="big">The reveal</h2><p class="muted">Now that you know who made what, rate each work again. Has anything changed?</p></div>` + ROUNDS.map(r => {
     const a = R[r.id], b = state.b[r.id], hum = a.human, ai = hum === "A" ? "B" : "A";
-    const verdict = b.g === "U" ? `<span class="muted">You said not sure.</span>` : b.g === hum ? `<span class="right">You spotted it.</span>` : `<span class="wrong">You picked the AI work.</span>`;
+    const verdict = !b.g ? `<span class="muted">You didn't answer this one.</span>` : b.g === "U" ? `<span class="muted">You said not sure.</span>` : b.g === hum ? `<span class="right">You spotted it.</span>` : `<span class="wrong">You picked the AI work.</span>`;
     const line = k => { const w = a[k]; return `<div class="who"><span class="letter">${k}</span><span class="badge ${w.kind === "human" ? "h" : "a"}">${w.kind === "human" ? "Human" : "AI"}</span><b>${esc(w.who)}</b></div><div style="margin:2px 0 0 44px"><i>${esc(w.title)}</i>${w.year ? " (" + esc(w.year) + ")" : ""}<div class="credit">${esc(w.credit)}${safeUrl(w.link) ? ` <a href="${safeUrl(w.link)}" target="_blank" rel="noopener">Source</a>` : ""}</div></div>`; };
     return `<div class="card"><div class="kick" style="color:var(--coral2)">${r.title}</div><p style="margin:6px 0 10px">${verdict}</p>${line(hum)}<div style="height:8px"></div>${line(ai)}
     <div class="q">Now how much do you like each?</div><div class="rate"><b>A</b>${seg(r.id + ".aa", FIVE, b.aa)}<b>B</b>${seg(r.id + ".ab", FIVE, b.ab)}</div><div id="cb-${r.id}">${classBars(r.id)}</div></div>`;
@@ -259,53 +267,16 @@ function resultsView() {
   return `<div class="card"><h2 class="big">You spotted ${score} of 3</h2><p class="muted">Guessing well isn't the goal. What matters is whether knowing the maker changed how much you liked the work.</p>
   <table><thead><tr><th>Work</th><th>Before</th><th>After</th><th>Change</th></tr></thead><tbody>${rows}</tbody></table>
   <p style="margin-top:16px"><b>For discussion:</b> Did a rating go down when you learned a work was AI-made, or up when you learned it was human? Why?</p>
-  <div class="nav"><button class="btn ghost" data-go="5">Back to the reveal</button><button class="btn ghost" data-act="restart">Start over</button></div></div>`;
-}
-
-/* ---------- projector view ---------- */
-const EMPTY = () => ({ poem: { A: 0, B: 0, U: 0 }, paint: { A: 0, B: 0, U: 0 }, mel: { A: 0, B: 0, U: 0 } });
-let tally = EMPTY(), hostAnswers = null, showVotes = false, armNew = 0;
-try { const t = JSON.parse(localStorage.getItem(LS + "-tally") || "null"); if (t && t.poem) tally = t; } catch (e) {}
-const pinNow = () => { const el = $("hpin"); if (el && el.value.trim()) return el.value.trim(); try { return localStorage.getItem(LS + "-pin") || ""; } catch (e) { return ""; } };
-function hostSkeleton() {
-  return `<div class="card"><h2 class="big">Projector: class results</h2><p class="muted" id="hstat"></p>
-    <div class="codebox"><input id="hcode" autocomplete="off" placeholder="Reveal code" maxlength="12" style="width:17ch"><button class="btn" data-act="hreveal" id="hrev">Reveal answers</button><button class="btn ghost" data-act="votes" id="hvotes">Show votes</button></div>
-    <p class="muted" id="hmsg" aria-live="polite"></p></div>
-    <div class="works" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">${ROUNDS.map(r => `<div class="card"><div class="who"><h3>${r.title}</h3><span class="muted" id="hn-${r.id}"></span></div><div class="bars" id="hb-${r.id}"></div><div id="hx-${r.id}"></div></div>`).join("")}</div>
-    <div class="card" style="margin-top:14px"><h3>Show-of-hands count</h3><p class="muted">For students without a phone: count raised hands for each answer and type the numbers here. They are added to the bars.</p>
-      <div class="works" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">${ROUNDS.map(r => `<div class="rate"><b style="grid-column:1/-1">${r.title}</b>${["A", "B", "U"].map(k => `<label for="t-${r.id}-${k}">${k === "U" ? "Not sure" : k}</label><input id="t-${r.id}-${k}" type="number" min="0" inputmode="numeric" value="${tally[r.id][k] || 0}" class="num" data-tally="${r.id}.${k}">`).join("")}</div>`).join("")}</div></div>
-    <div class="card" style="margin-top:14px"><h3>Instructor PIN</h3><p class="muted">The PIN you set in the Google Sheet's script. It lets this screen reveal the answers on every phone and start a new class. It is kept only in this browser.</p>
-      <div class="codebox"><label for="hpin" style="position:absolute;left:-9999px">Instructor PIN</label><input id="hpin" type="password" autocomplete="off" placeholder="PIN" value="${esc(pinNow())}" style="width:14ch;text-transform:none"></div></div>
-    <div class="nav" id="hnav"><button class="btn ghost" data-act="copy">Copy results</button><button class="btn ghost" data-act="newclass" id="hnew">New class</button></div>`;
-}
-function serverCounts(rid) { const R = classRes && !classRes.error && classRes.rounds && classRes.rounds[rid]; return R || { A: 0, B: 0, U: 0, la: [0, 0], lb: [0, 0], aa: [0, 0], ab: [0, 0] }; }
-function hostUpdate() {
-  if (!$("hstat")) return;
-  const R = hostAnswers && hostAnswers.rounds, n0 = classRes && !classRes.error ? classRes.n : 0;
-  $("hstat").textContent = !hasApi ? "No Google Sheet is connected yet, so only show-of-hands counts appear here. Phones still work on their own: students type the reveal code."
-    : online ? `Connected to your Google Sheet: ${n0} phone ballot${n0 === 1 ? "" : "s"} this class (${live.s.replace(/^class /, "started ")}). Phones without a connection can type the reveal code.`
-    : online === false ? "Can't reach the Google Sheet right now. Retrying every few seconds; phones still work on their own." : "Connecting to your Google Sheet…";
-  $("hrev").textContent = R ? "Revealed" : "Reveal answers"; $("hvotes").textContent = showVotes ? "Hide votes" : "Show votes";
-  for (const r of ROUNDS) {
-    const S = serverCounts(r.id), c = { A: (tally[r.id].A || 0) + S.A, B: (tally[r.id].B || 0) + S.B, U: (tally[r.id].U || 0) + S.U };
-    const n = c.A + c.B + c.U, pct = v => n ? Math.round(100 * v / n) : 0, avg = p => p[1] ? (p[0] / p[1]).toFixed(1) : "–", vis = showVotes || !!R;
-    const hum = R ? R[r.id].human : null, lab = k => R ? `${k} (${R[r.id][k].kind === "human" ? "human" : "AI"})` : k;
-    const row = (k, t, cl) => `<div class="brow"><span>${t}</span><div class="btrack"><i class="${cl}" style="width:${vis ? pct(c[k]) : 0}%"></i></div><b>${vis ? pct(c[k]) + "%" : "?"}</b></div>`;
-    $("hn-" + r.id).textContent = n + " vote" + (n === 1 ? "" : "s");
-    $("hb-" + r.id).innerHTML = row("A", "Picked " + lab("A"), hum === "A" ? "g" : "") + row("B", "Picked " + lab("B"), hum === "B" ? "g" : "") + row("U", "Not sure", "n");
-    $("hx-" + r.id).innerHTML = (R ? `<p style="margin:10px 0 0;font-size:18px"><b>${pct(c[hum])}%</b> spotted the human work: ${esc(R[r.id][hum].who)}.</p>` : "") + (S.la[1] ? `<p class="muted" style="margin:8px 0 0">Liking from phones, before → after the reveal: A ${avg(S.la)} → ${avg(S.aa)}, B ${avg(S.lb)} → ${avg(S.ab)}</p>` : "");
-  }
+  <div class="nav"><button class="btn ghost" data-go="5">Back to the reveal</button></div></div>`;
 }
 
 /* ---------- render and events ---------- */
 function render() {
   drawSteps();
-  const app = $("app");
-  if (isHost()) { if (!$("hb-poem")) app.innerHTML = hostSkeleton(); hostUpdate(); $("privacy").hidden = true; return; }
-  $("privacy").hidden = false;
-  if (state.step >= 5 && !answers) state.step = state.locked ? 4 : 3;
-  const v = state.step <= 2 ? roundView(state.step) : state.step === 3 ? lockView() : state.step === 4 ? waitView() : state.step === 5 ? revealView() : resultsView();
-  app.innerHTML = v; updateMini(); wireAudio();
+  if (state.step >= 5 && !answers) state.step = state.locked || closed ? 4 : 3;
+  if (state.step <= 3 && closed && !state.locked) state.step = 4;
+  const v = state.step <= 2 ? roundView(state.step) : state.step === 3 ? sendView() : state.step === 4 ? waitView() : state.step === 5 ? revealView() : resultsView();
+  $("app").innerHTML = v; updateBars(); wireAudio(); setPill();
 }
 function wireAudio() {
   document.querySelectorAll("audio").forEach(a => {
@@ -314,61 +285,26 @@ function wireAudio() {
     a.onended = () => { if (btn) btn.textContent = "▶"; };
   });
 }
-function goStep(g) { state.step = g; save(); render(); scrollTo(0, 0); tick(); }
-document.addEventListener("click", async e => {
+function goStep(g) { state.step = g; save(); render(); scrollTo(0, 0); }
+document.addEventListener("click", e => {
   const t = e.target.closest("button,[data-zoom]"); if (!t) return;
   if (t.dataset.zoom) { const d = $("zoom"); d.querySelector("img").src = t.dataset.zoom; d.querySelector("img").alt = t.alt || ""; d.showModal(); return; }
-  if (t.dataset.k) { const [rid, f] = t.dataset.k.split("."), v = t.dataset.v; if (state.locked && !(f === "aa" || f === "ab")) return; state.b[rid][f] = /^\d$/.test(v) ? +v : v; save();
+  if (t.dataset.k) { const [rid, f] = t.dataset.k.split("."), v = t.dataset.v; const after = f === "aa" || f === "ab"; if ((state.locked || closed) && !after) return; state.b[rid][f] = /^\d$/.test(v) ? +v : v; save();
     t.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === t)));
-    if (f === "aa" || f === "ab") queueVote(1500);
+    if (after) queueVote(1500);
     const i = state.step, b = state.b[rid], nx = document.querySelector(`[data-go="${i + 1}"]`); if (i <= 2 && nx) nx.disabled = !(b.g && b.c && b.la && b.lb); return; }
   if (t.dataset.play) { const a = $("au-" + t.dataset.play); document.querySelectorAll("audio").forEach(o => { if (o !== a) { o.pause(); const ob = document.querySelector(`[data-play="${o.id.slice(3)}"]`); if (ob) ob.textContent = "▶"; } });
     if (a.paused) { a.play().then(() => { t.textContent = "❚❚"; }).catch(() => {}); } else { a.pause(); t.textContent = "▶"; } return; }
-  if (t.dataset.go !== undefined) { const g = +t.dataset.go; if (g < 0) return; if (g <= 3 && state.locked) return; goStep(g); return; }
+  if (t.dataset.go !== undefined) { const g = +t.dataset.go; if (g < 0) return; if (g <= 3 && (state.locked || closed)) return; goStep(g); return; }
   const act = t.dataset.act;
-  if (act === "lock") { state.locked = true; state.s = live.s || ""; if (live.revealed) { const a = decode(live.code); if (a) { answers = a; state.key = live.code.toUpperCase(); } } queueVote(0); goStep(answers ? 5 : 4); }
+  if (act === "lock") { state.locked = true; state.at = Date.now(); queueVote(0); goStep(4); }
   if (act === "code") { const code = $("code").value; const a = decode(code); if (a) { answers = a; state.key = code.trim().toUpperCase(); goStep(5); } else $("codeMsg").textContent = "That code doesn't match. Check the screen and try again."; }
-  if (act === "restart") { const id = state.id; state = fresh(); state.id = id; answers = null; classRes = null; goStep(0); }
-  if (act === "votes") { showVotes = !showVotes; hostUpdate(); }
-  if (act === "hreveal") {
-    const code = $("hcode").value.trim().toUpperCase(), a = decode(code);
-    if (!a) { $("hmsg").textContent = "That code doesn't match."; return; }
-    hostAnswers = a; hostUpdate();
-    if (!hasApi) { $("hmsg").textContent = "Answers revealed on this screen. Students type the code on their phones."; return; }
-    $("hmsg").textContent = "Answers revealed on this screen. Sending to phones…";
-    try { const r = await apiPost({ a: "reveal", pin: pinNow(), code });
-      $("hmsg").textContent = r && r.ok ? "Answers revealed. Phones that are connected update within about 10 seconds; others can type the code."
-        : r && r.error === "pin" ? "Revealed on this screen only: the PIN didn't match, so students should type the code on their phones." : "Revealed on this screen only. Students can type the code on their phones.";
-      if (r && r.ok) applyState(r);
-    } catch (x) { $("hmsg").textContent = "Couldn't reach the Google Sheet. Revealed on this screen; students can type the code."; }
-  }
-  if (act === "newclass") {
-    if (Date.now() - armNew > 5000) { armNew = Date.now(); t.textContent = "Click again to start a new class"; setTimeout(() => { if ($("hnew")) $("hnew").textContent = "New class"; }, 5000); return; }
-    armNew = 0; t.textContent = "New class";
-    tally = EMPTY(); try { localStorage.setItem(LS + "-tally", JSON.stringify(tally)); } catch (x) {}
-    hostAnswers = null; showVotes = false; $("app").innerHTML = ""; render();
-    if (!hasApi) { $("hmsg").textContent = "Counts cleared on this screen."; return; }
-    try { const r = await apiPost({ a: "newclass", pin: pinNow() });
-      if (r && r.ok) { classRes = null; applyState(r); $("hmsg").textContent = "New class started. Earlier votes stay in the Sheet but no longer count here."; tick(); }
-      else $("hmsg").textContent = r && r.error === "pin" ? "The PIN didn't match, so the Sheet still counts the earlier class. Check the PIN below." : "Couldn't start a new class in the Sheet.";
-    } catch (x) { $("hmsg").textContent = "Couldn't reach the Google Sheet to start a new class."; }
-  }
-  if (act === "copy") {
-    const out = {}; for (const r of ROUNDS) { const S = serverCounts(r.id); out[r.id] = { A: tally[r.id].A + S.A, B: tally[r.id].B + S.B, U: tally[r.id].U + S.U }; }
-    const txt = "Blind gallery results (" + new Date().toLocaleDateString() + ")\n" + ROUNDS.map(r => `${r.title}: A ${out[r.id].A}, B ${out[r.id].B}, not sure ${out[r.id].U}`).join("\n");
-    navigator.clipboard.writeText(txt).then(() => { $("hmsg").textContent = "Copied."; }).catch(() => { $("hmsg").textContent = txt; });
-  }
 });
-document.addEventListener("change", e => {
-  const t = e.target;
-  if (t.id && t.id.startsWith("rec-")) { if (state.locked) return; state.b[t.id.slice(4)].r = t.checked; save(); }
-  if (t.dataset.tally) { const [rid, k] = t.dataset.tally.split("."); tally[rid][k] = Math.max(0, parseInt(t.value || "0", 10) || 0); try { localStorage.setItem(LS + "-tally", JSON.stringify(tally)); } catch (x) {} hostUpdate(); }
-  if (t.id === "hpin") { try { localStorage.setItem(LS + "-pin", t.value.trim()); } catch (x) {} }
-});
-document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "code") document.querySelector('[data-act="code"]').click(); if (e.key === "Enter" && e.target.id === "hcode") document.querySelector('[data-act="hreveal"]').click(); });
+document.addEventListener("change", e => { const t = e.target; if (t.id && t.id.startsWith("rec-")) { if (state.locked || closed) return; state.b[t.id.slice(4)].r = t.checked; save(); } });
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "code") document.querySelector('[data-act="code"]').click(); });
 $("zoom").addEventListener("click", () => $("zoom").close());
-addEventListener("hashchange", () => { $("app").innerHTML = ""; online = null; setOnline(null); render(); tick(); });
-load(); setOnline(null); $("sheetNote").hidden = !hasApi; render(); tick();
+load(); $("sheetNote").hidden = !hasApi; render(); tick();
+
 }
 </script>
 </body>
