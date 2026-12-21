@@ -36,3 +36,12 @@ Deploy → Manage deployments → New version so the URL stays the same.
 
 Credits for every work, with sources and licences, appear on the page after the reveal.
 The AI-made works were generated for this lesson.
+
+## Generative AI Art Studio (Chapter 4)
+
+A prompt builder for the Chapter 4 image lab: students pick a subject and a style, make the
+artist's decisions (composition, lighting, color, texture, medium, emotion, intention), copy the
+prompt into any image generator, then change one decision at a time and keep an experiment log.
+Everything runs in the browser; nothing is sent anywhere.
+
+- Student page: https://iandbear40.github.io/blind-gallery/studio/
