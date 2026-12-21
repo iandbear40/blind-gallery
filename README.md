@@ -45,3 +45,13 @@ prompt into any image generator, then change one decision at a time and keep an 
 Everything runs in the browser; nothing is sent anywhere.
 
 - Student page: https://iandbear40.github.io/blind-gallery/studio/
+
+## AI Music Studio (Chapter 6)
+
+A song-brief builder for the Chapter 6 music lab: students pick a theme and a genre, make the
+producer's decisions (tempo, key and mode, instruments, voice, mood, sound, purpose), hear a
+browser-made sketch of the tempo and key, copy the brief as a sentence or as style tags, write
+lyrics in a section-tag scaffold, then change one decision at a time and keep a listening log.
+Everything runs in the browser; nothing is sent anywhere, and no AI model runs on the page.
+
+- Student page: https://iandbear40.github.io/blind-gallery/music-studio/
