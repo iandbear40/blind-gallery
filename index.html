@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Human or AI? A blind gallery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6fb,#0d1730);--card:light-dark(#ffffff,#15223f);--ink:light-dark(#15223f,#eef2fb);--soft:light-dark(#4c5a78,#b7c3dc);--line:light-dark(#d5dcea,#2c3b62);--navy:#10285a;--coral:#ff4a1c;--coral2:light-dark(#d93a10,#ff7a55);--ice:#c3d1ec;--ok:light-dark(#127a4a,#5fd39a);--no:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Source Serif 4",Georgia,serif;line-height:1.08;margin:0}
+button,input{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--navy);color:#fff;padding:22px 16px 18px;background-image:linear-gradient(rgba(195,209,236,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(195,209,236,.07) 1px,transparent 1px);background-size:28px 28px}
+.wrap{max-width:1080px;margin:0 auto}
+.kick{font-size:13px;font-weight:600;color:#ffb59c;letter-spacing:.01em}
+header h1{font-size:clamp(32px,6vw,50px);margin:4px 0 6px}
+header p{margin:0;color:#dbe4f6;max-width:62ch}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+.pill{font-size:13px;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.1);color:#e7edf9}
+.pill.on{background:var(--coral);color:#fff}
+.steps{display:flex;gap:6px;flex-wrap:wrap}
+.steps span{font-size:13px;padding:4px 10px;border-radius:99px;border:1px solid rgba(255,255,255,.25);color:#c9d6ee}
+.steps span.now{background:#fff;color:var(--navy);border-color:#fff;font-weight:600}
+.steps span.done{color:#fff;border-color:var(--coral)}
+</style>
+<header><div class="wrap">
+  <div class="kick">Arts and AI · Chapter 1 · What makes something “art”?</div>
+  <h1>Human or AI?</h1>
+  <p>A blind gallery: three pairs, and in each pair one work is by a person and one was made with generative AI. Guess, rate, then see the reveal.</p>
+  <div class="bar"><div class="steps" id="steps"></div><span class="pill" id="live">Working on this device</span></div>
+</div></header>
+
+<style>
+main{padding:18px 16px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.q{margin:18px 0 8px;font-weight:600}
+.muted{color:var(--soft);font-size:14px}
+.works{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:12px}
+@media(max-width:700px){.works{grid-template-columns:minmax(0,1fr)}}
+.work{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.work .tag{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--line)}
+.letter{width:34px;height:34px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:700}
+.poem{font:clamp(19px,2.4vw,22px)/1.55 "Source Serif 4",Georgia,serif;white-space:pre-line;padding:22px 24px;flex:1}
+.work img{display:block;width:100%;height:auto;cursor:zoom-in;background:#ddd}
+.player{padding:22px 16px;display:flex;flex-direction:column;gap:12px;align-items:center}
+.play{width:88px;height:88px;border-radius:50%;border:0;background:var(--coral);color:#fff;font-size:30px;cursor:pointer}
+.play:focus-visible,.seg button:focus-visible,.btn:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.prog{width:100%;height:8px;border-radius:9px;background:var(--line);overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--coral)}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg button{min-height:44px;min-width:52px;padding:8px 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff}
+.rate{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center}
+.check{display:flex;gap:10px;align-items:center;margin-top:14px;font-size:15px}
+.check input{width:22px;height:22px}
+.nav{display:flex;justify-content:space-between;gap:10px;margin-top:20px;flex-wrap:wrap}
+.btn{min-height:46px;padding:10px 20px;border-radius:12px;border:0;background:var(--coral);color:#fff;font-weight:700;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.big{font-size:clamp(26px,4vw,36px)}
+.summary{display:grid;gap:10px;margin-top:12px}
+.summary div{display:flex;justify-content:space-between;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:10px}
+.codebox{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.codebox input{font-size:18px;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);width:12ch;text-transform:uppercase}
+.reveal{display:grid;gap:14px}
+.who{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.badge{font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px}
+.badge.h{background:#e8f6ee;color:#0d6a3f}.badge.a{background:#fde9e3;color:#b0300e}
+.right{color:var(--ok);font-weight:700}.wrong{color:var(--no);font-weight:700}
+.credit{font-size:13px;color:var(--soft)}
+.credit a{color:inherit}
+.bars{display:grid;gap:8px;margin-top:10px}
+.brow{display:grid;grid-template-columns:9.5em 1fr 3.2em;gap:10px;align-items:center;font-size:14px}
+.btrack{height:22px;background:var(--line);border-radius:6px;overflow:hidden}.btrack i{display:block;height:100%;background:var(--coral)}
+.btrack i.n{background:var(--soft)}.btrack i.g{background:var(--ok)}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+dialog{border:0;padding:0;background:transparent;max-width:96vw}dialog img{max-width:96vw;max-height:88vh;display:block;border-radius:8px}
+dialog::backdrop{background:rgba(5,10,25,.85)}
+.note{font-size:13px;color:var(--soft);margin-top:22px;max-width:75ch}
+.num{width:7em;font-size:16px;padding:8px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+</style>
+<main><div class="wrap" id="app"></div>
+<div class="wrap note" id="privacy">No sign-in and no names. Your answers are kept on this phone, and for the class results they go, under a random ID only, to your instructor's Google Sheet. Please don't search the works before the reveal.</div></main>
+<dialog id="zoom"><img alt=""></dialog>
+
+<script src="config.js"></script>
+<script>
+{
+const KEY_DATA = "L2M8P2duYXE2ImVjf3RnJi4mOiEnY2l0PnYxPDEodntzL2c8ND41K3Z7c3YEdm1zdgR2e3MvZyMpPHZ/dGMQNTc4YQA1KzAjJiYidm1zdjE9NT8xZ25hcRIqM2N/dGctJDImZ25hcWV8ZXdxeGV2Kjo6IXZ7c3YtISwyOmd4YXE3NzElOiBnbmFxEjc7LHMXLT0iMjMqdBE8MSgnYXtlfGV3enplBDQxOCw3YTc7KDUoPXpneGFxOCw6KnFuZXYpJyA1J3t8ezckLn04LDYzMiY8ejQnOzc7Lyc7azcgfDcqOjU2OjF7JzwzaGRjLnhldgNxbmUvYyQ8KnZ7c3YCMS82JiQgKCUxZRUIcXhldjU6ICkxY2l0ZwEvJz0xOCQ3dC01MzE7N3QxPDEodm1zdjwxICF2f3RjcXhldio6OiF2e3N2JD1jf3RnNzM2MCwgY2l0ZwMzOiAxMS9zNjx0ID10BB1hPzUrMzQyMyB0LDwwIDhhNTs3dDU7PTZ0LTYnNjsvfXY4KW1zdjU1KD0gZ25hKHYtISwyOmduYXEWZ3hhcRVnbmEodjI8LnFuZXYGNjogJiAnPTMxYRIdZ3hhcSAsIC02dn90YwY6MT01PzEhdDInPSk4YT89IzFjf3RnLSQyJmduYXF2aXRjOD0rMGNpdGc1KHF4ZXYiITEhPTVxbmV2DDIwIHQjKnQkOmESHWU9LDIzIHQsPDAgOGE1Ozd0NTs9NnQtNic2Oy99djh4YXEWZ25hKHYyPC5xbmV2ETIhKXQCkP0/NS89MWd4YXEgLCAtNnZ/dGMHPCB0ET81MTFhPDJlFTEjOCAnY390Zy0kMiZnbmFxN2t0cGtjcnZtc3YuPS83dn90YzshKDUvcXhldiIhMSE9NXFuZXYAISBlHS8gICwgNCcxZTsncxctPSIyMyp4YWJtcW1vZmV3dGkQF3V0MSY2KT0iczAqOSA6Omx6YRAmKiQxNjBlPCQhMWUgLnM8LDAkcyAtMWEgPSI6ICchNzFvcXhldi06Oi52e3N2LSA1Iyd/e24kIzJ6ICEgLDdvNjAweyAhIDI7MzgnamJ0a2V0ezU7MWgkLTIgIHkuNXkkJDE/MTZ2PC54ZXYsNjhnbmEodi0hLDI6Z25hcRZneGFxFWduYSh2MjwucW5ldgY2OiAmICc9MzFhEh1neGFxICwgLTZ2f3RjBjoxPTU/MSF0LDY4KjA4cXhldjg2NTd2e3N2Z3hhcT8sOiVxbmV2IDp2aXRjMCYgMCgndn90YxA7KCQuIDEhdCMqdAQdYTU7N3Q1Oz02dC02JzY7L2h0NTggKjEhdC49dDE8JHMnJDkkcyc8OjU7MTE9InM9Kyc1ISEoMS8ndCQgYWtgZTYxPnpnKW1zdgd2e3MvZyMpPHZ/dGMBOycxMyd0FjcpJjkkOi9xeGV2NTogKTFjaXRnGSQ/OyE9JH90CiRvc2J9dA88emVlYXs7NTEvOjoifWN/dGctJDImZ25hcWV9YHlxeGV2Kjo6IXZ7c3YtISwyOmd4YXE3NzElOiBnbmFxEiwmMid0Izs0IXQnNTMgeGUhMSMxN3QtOjogeGEyMCQkNTYwZTIzPDllBG9zHIb9OzI9KzGj0802dAwmICokKDJ0MSYgPScmJigjICw7L3N8BhdhEQ1oBwBzZmthaGh0NjUsNnQ2LS8nPCAgKDB0LDoyJyYwOSQ9IGU1NXNscXQjIzlrdm1zdik9Lzh2f3RjOyAxJDJpe2ojNiR6KCE1PCQsNTEhOy8xIid6KiYmfDciPSM6OmokKDY3IHkoPTIqeiI0PXo9JW5icWNjLik4KQ==";
+const ROUNDS = [
+  { id: "poem", title: "Poems", one: "Poem", verb: "write", prompt: "Read both poems. Which one did a person write?",
+    A: { kind: "poem", text: "The fog comes\non little cat feet.\n\nIt sits looking\nover harbor and city\non silent haunches\nand then moves on." },
+    B: { kind: "poem", text: "Mist crosses the water.\nA bell rings once.\nThe ferry disappears,\nbut its wake travels on.\nBeyond the last streetlamp,\nthe harbor waits for morning." } },
+  { id: "paint", title: "Paintings", one: "Painting", verb: "paint", prompt: "Look closely at both still lifes. Which one did a person paint?",
+    A: { kind: "img", src: "media/painting-A.jpg", alt: "Still life A: red and yellow apples in a cream bowl on a cloth" },
+    B: { kind: "img", src: "media/painting-B.jpg", alt: "Still life B: a white plate of apples on a blue patterned cloth against an ochre wall" } },
+  { id: "mel", title: "Melodies", one: "Melody", verb: "compose", prompt: "Listen to both melodies (about 12 seconds each, same instrument and tempo). Which one did a person compose?",
+    A: { kind: "audio", src: "media/melody-A.mp3" },
+    B: { kind: "audio", src: "media/melody-B.mp3" } }
+];
+const blank = () => ({ g: "", c: 0, la: 0, lb: 0, r: false, aa: 0, ab: 0 });
+const newId = () => "s" + Array.from(crypto.getRandomValues(new Uint8Array(12)), b => (b % 36).toString(36)).join("");
+const fresh = () => ({ step: 0, b: { poem: blank(), paint: blank(), mel: blank() }, locked: false, key: "", s: "", id: newId(), dirty: false });
+const LS = "blind-gallery-ch1-v2";
+let state = fresh(), answers = null;
+const isHost = () => location.hash === "#host";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const safeUrl = u => /^https:\/\//.test(u || "") ? u : "";
+
+function decode(key) {
+  try {
+    const bytes = Uint8Array.from(atob(KEY_DATA), c => c.charCodeAt(0));
+    const k = new TextEncoder().encode(String(key || "").trim().toUpperCase());
+    if (!k.length) return null;
+    const out = bytes.map((b, i) => b ^ k[i % k.length]);
+    const j = JSON.parse(new TextDecoder().decode(out));
+    return j && j.ok === "bg1" ? j : null;
+  } catch (e) { return null; }
+}
+function save() { try { localStorage.setItem(LS, JSON.stringify(state)); } catch (e) {} }
+function load() {
+  let s = null; try { s = JSON.parse(localStorage.getItem(LS) || "null"); } catch (e) { s = null; }
+  if (s && s.b) state = Object.assign(fresh(), s);
+  if (!/^s[a-z0-9]{7,31}$/.test(state.id || "")) state.id = newId();
+  if (state.key) answers = decode(state.key);
+}
+
+/* ---------- live class results through the instructor's Google Sheet (config.js) ---------- */
+const API = String(window.GALLERY_API || "").trim();
+const hasApi = /^https:\/\/script\.google(usercontent)?\.com\//.test(API) || /^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(API);
+const SPEED = /[?&]fast\b/.test(location.search) ? 0.1 : 1; // test hook: shorter polling
+let live = { s: "", revealed: false, code: "" }, online = null, classRes = null, sending = false, sendTimer = 0, tickTimer = 0;
+async function apiGet(a) {
+  const r = await fetch(API + (API.includes("?") ? "&" : "?") + "a=" + a + "&t=" + Date.now(), { cache: "no-store" });
+  if (!r.ok) throw new Error("http " + r.status);
+  return r.json();
+}
+async function apiPost(o) {
+  const r = await fetch(API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(o) });
+  if (!r.ok) throw new Error("http " + r.status);
+  return r.json();
+}
+function setOnline(ok) {
+  online = ok; const p = $("live");
+  p.textContent = !hasApi ? "Working on this device" : ok === null ? "Connecting…" : ok ? (isHost() ? "Connected to your Google Sheet" : "Connected to the class") : "Offline: working on this device";
+  p.classList.toggle("on", !!(hasApi && ok));
+}
+function applyState(d) {
+  if (!d || !d.s) return;
+  const was = live.s;
+  live = { s: String(d.s), revealed: !!d.revealed, code: String(d.code || "") };
+  if (isHost()) { if (was && was !== live.s) { hostAnswers = null; showVotes = false; } if (live.revealed && !hostAnswers) hostAnswers = decode(live.code); return; }
+  if (live.revealed && state.locked && !answers) {
+    const a = decode(live.code);
+    if (a) { answers = a; state.key = live.code.toUpperCase(); state.step = Math.max(state.step, 5); save(); render(); scrollTo(0, 0); }
+  }
+}
+function ballot() { const b = {}; for (const r of ROUNDS) { const x = state.b[r.id]; b[r.id] = { g: x.g, c: x.c, la: x.la, lb: x.lb, aa: x.aa, ab: x.ab, r: !!x.r }; } return b; }
+async function sendVote() {
+  if (!hasApi || !state.locked || !state.dirty || sending) return;
+  sending = true;
+  try {
+    if (!state.s) { const d = await apiGet("state"); applyState(d); if (!live.s) throw new Error("no session"); state.s = live.s; save(); }
+    const r = await apiPost({ a: "vote", s: state.s, id: state.id, b: ballot() });
+    if (r && r.ok) { state.dirty = false; save(); setOnline(true); } else setOnline(false);
+  } catch (e) { setOnline(false); }
+  sending = false;
+}
+function queueVote(ms) { state.dirty = true; save(); clearTimeout(sendTimer); sendTimer = setTimeout(sendVote, ms || 0); }
+async function tick() {
+  clearTimeout(tickTimer);
+  let wait = 20000;
+  if (hasApi) {
+    try {
+      if (isHost()) { const d = await apiGet("results"); classRes = d; applyState(d); setOnline(!d.error); hostUpdate(); wait = 4000; }
+      else {
+        if (state.locked && state.dirty) await sendVote();
+        if (state.step === 4) { applyState(await apiGet("state")); setOnline(true); wait = 6000 + Math.random() * 3000; }
+        else if (state.step >= 5) { const d = await apiGet("results"); if (d && !d.error && (!state.s || d.s === state.s)) classRes = d; setOnline(!d.error); updateMini(); wait = 20000; }
+        else if (online === null) { applyState(await apiGet("state")); setOnline(true); }
+      }
+    } catch (e) { setOnline(false); wait = isHost() ? 5000 : 8000 + Math.random() * 4000; }
+  }
+  tickTimer = setTimeout(tick, wait * SPEED);
+}
+function updateMini() { if (answers) for (const r of ROUNDS) { const c = $("cb-" + r.id); if (c) c.innerHTML = classBars(r.id); } }
+
+/* ---------- student view ---------- */
+const STEPS = ["Poems", "Paintings", "Melodies", "Lock", "Reveal"];
+function drawSteps() {
+  const at = state.step <= 2 ? state.step : state.step === 3 || state.step === 4 ? 3 : 4;
+  $("steps").innerHTML = isHost() ? "<span class='now'>Projector view</span>" : STEPS.map((s, i) => `<span class="${i === at ? "now" : i < at ? "done" : ""}">${s}</span>`).join("");
+}
+function seg(name, opts, val) { return `<div class="seg" role="group" aria-label="${esc(name)}">` + opts.map(([v, t]) => `<button type="button" data-k="${esc(name)}" data-v="${esc(v)}" aria-pressed="${String(val) === String(v)}">${esc(t)}</button>`).join("") + "</div>"; }
+const FIVE = [[1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"]];
+function workHtml(r, k) {
+  const w = r[k]; let body = "";
+  if (w.kind === "poem") body = `<div class="poem">${esc(w.text)}</div>`;
+  if (w.kind === "img") body = `<img src="${w.src}" alt="${esc(w.alt)}" data-zoom="${w.src}" loading="lazy" width="1200" height="1000">`;
+  if (w.kind === "audio") body = `<div class="player"><button class="play" type="button" data-play="${r.id}${k}" aria-label="Play melody ${k}">▶</button><div class="prog"><i id="pg-${r.id}${k}"></i></div><audio id="au-${r.id}${k}" preload="auto" src="${w.src}"></audio></div>`;
+  return `<div class="work"><div class="tag"><span class="letter">${k}</span><span class="muted">${r.one} ${k}${w.kind === "img" ? " · tap to enlarge" : ""}</span></div>${body}</div>`;
+}
+function roundView(i) {
+  const r = ROUNDS[i], b = state.b[r.id], done = b.g && b.c && b.la && b.lb;
+  return `<div class="card"><div class="kick" style="color:var(--coral2)">Round ${i + 1} of 3 · ${r.title}</div><h2 class="big" style="margin-top:4px">${esc(r.prompt)}</h2>
+  <div class="works">${workHtml(r, "A")}${workHtml(r, "B")}</div>
+  <div class="q">1. Which one did a person ${r.verb}?</div>${seg(r.id + ".g", [["A", "A"], ["B", "B"], ["U", "Not sure"]], b.g)}
+  <div class="q">2. How sure are you? <span class="muted">(1 = a guess, 5 = certain)</span></div>${seg(r.id + ".c", FIVE, b.c)}
+  <div class="q">3. How much do you like each one? <span class="muted">(1 = not at all, 5 = a lot)</span></div>
+  <div class="rate"><b>A</b>${seg(r.id + ".la", FIVE, b.la)}<b>B</b>${seg(r.id + ".lb", FIVE, b.lb)}</div>
+  <label class="check"><input type="checkbox" id="rec-${r.id}" ${b.r ? "checked" : ""}> I had seen or heard one of these before.</label>
+  <div class="nav"><button class="btn ghost" data-go="${i - 1}" ${i === 0 ? "disabled" : ""}>Back</button><button class="btn" data-go="${i + 1}" ${done ? "" : "disabled"}>${i < 2 ? "Next pair" : "Review my answers"}</button></div></div>`;
+}
+const gl = g => g === "U" ? "Not sure" : g;
+function lockView() {
+  return `<div class="card"><h2 class="big">Ready to lock in?</h2><p class="muted">Once locked, your first impressions can't be changed. That's the point.</p>
+  <div class="summary">${ROUNDS.map(r => { const b = state.b[r.id]; return `<div><span><b>${r.title}</b></span><span>Human: <b>${gl(b.g)}</b> · sure ${b.c}/5 · like A ${b.la}, B ${b.lb}</span></div>`; }).join("")}</div>
+  <div class="nav"><button class="btn ghost" data-go="2">Back</button><button class="btn" data-act="lock">Lock my answers</button></div></div>`;
+}
+function waitView() {
+  return `<div class="card"><h2 class="big">Locked in. Eyes on the projector.</h2>
+  <p>Your instructor will reveal who made each work. ${hasApi ? "If your phone is connected, the reveal appears here by itself within about 10 seconds." : ""} Otherwise, type the reveal code shown on the screen.</p>
+  <div class="codebox"><label class="sr" for="code" style="position:absolute;left:-9999px">Reveal code</label><input id="code" autocomplete="off" placeholder="Code" maxlength="12"><button class="btn" data-act="code">Reveal</button></div>
+  <p class="muted" id="codeMsg" aria-live="polite"></p></div>`;
+}
+function classBars(rid) {
+  const S = answers && classRes && !classRes.error && classRes.rounds ? classRes.rounds[rid] : null; if (!S) return "";
+  const h = answers.rounds[rid].human, n = S.A + S.B + S.U; if (!n) return "";
+  const right = S[h] || 0, uns = S.U, wrong = n - right - uns;
+  const row = (t, v, c) => `<div class="brow"><span>${t}</span><div class="btrack"><i class="${c}" style="width:${(100 * v / n).toFixed(0)}%"></i></div><b>${Math.round(100 * v / n)}%</b></div>`;
+  return `<div class="bars"><div class="muted">Class so far (${n} phone${n === 1 ? "" : "s"})</div>${row("Spotted the human", right, "g")}${row("Picked the AI", wrong, "")}${row("Not sure", uns, "n")}</div>`;
+}
+function revealView() {
+  const R = answers.rounds;
+  return `<div class="reveal"><div class="card"><h2 class="big">The reveal</h2><p class="muted">Now that you know who made what, rate each work again. Has anything changed?</p></div>` + ROUNDS.map(r => {
+    const a = R[r.id], b = state.b[r.id], hum = a.human, ai = hum === "A" ? "B" : "A";
+    const verdict = b.g === "U" ? `<span class="muted">You said not sure.</span>` : b.g === hum ? `<span class="right">You spotted it.</span>` : `<span class="wrong">You picked the AI work.</span>`;
+    const line = k => { const w = a[k]; return `<div class="who"><span class="letter">${k}</span><span class="badge ${w.kind === "human" ? "h" : "a"}">${w.kind === "human" ? "Human" : "AI"}</span><b>${esc(w.who)}</b></div><div style="margin:2px 0 0 44px"><i>${esc(w.title)}</i>${w.year ? " (" + esc(w.year) + ")" : ""}<div class="credit">${esc(w.credit)}${safeUrl(w.link) ? ` <a href="${safeUrl(w.link)}" target="_blank" rel="noopener">Source</a>` : ""}</div></div>`; };
+    return `<div class="card"><div class="kick" style="color:var(--coral2)">${r.title}</div><p style="margin:6px 0 10px">${verdict}</p>${line(hum)}<div style="height:8px"></div>${line(ai)}
+    <div class="q">Now how much do you like each?</div><div class="rate"><b>A</b>${seg(r.id + ".aa", FIVE, b.aa)}<b>B</b>${seg(r.id + ".ab", FIVE, b.ab)}</div><div id="cb-${r.id}">${classBars(r.id)}</div></div>`;
+  }).join("") + `<div class="nav"><span></span><button class="btn" data-go="6">See my results</button></div></div>`;
+}
+function resultsView() {
+  const R = answers.rounds; let score = 0, rows = "";
+  for (const r of ROUNDS) {
+    const a = R[r.id], b = state.b[r.id]; if (b.g === a.human) score++;
+    for (const k of ["A", "B"]) { const before = k === "A" ? b.la : b.lb, after = k === "A" ? b.aa : b.ab, d = after && before ? after - before : null;
+      rows += `<tr><td>${r.one} ${k} <span class="badge ${a[k].kind === "human" ? "h" : "a"}">${a[k].kind === "human" ? "Human" : "AI"}</span></td><td>${before || "–"}</td><td>${after || "–"}</td><td><b>${d === null ? "–" : d > 0 ? "+" + d : d}</b></td></tr>`; }
+  }
+  return `<div class="card"><h2 class="big">You spotted ${score} of 3</h2><p class="muted">Guessing well isn't the goal. What matters is whether knowing the maker changed how much you liked the work.</p>
+  <table><thead><tr><th>Work</th><th>Before</th><th>After</th><th>Change</th></tr></thead><tbody>${rows}</tbody></table>
+  <p style="margin-top:16px"><b>For discussion:</b> Did a rating go down when you learned a work was AI-made, or up when you learned it was human? Why?</p>
+  <div class="nav"><button class="btn ghost" data-go="5">Back to the reveal</button><button class="btn ghost" data-act="restart">Start over</button></div></div>`;
+}
+
+/* ---------- projector view ---------- */
+const EMPTY = () => ({ poem: { A: 0, B: 0, U: 0 }, paint: { A: 0, B: 0, U: 0 }, mel: { A: 0, B: 0, U: 0 } });
+let tally = EMPTY(), hostAnswers = null, showVotes = false, armNew = 0;
+try { const t = JSON.parse(localStorage.getItem(LS + "-tally") || "null"); if (t && t.poem) tally = t; } catch (e) {}
+const pinNow = () => { const el = $("hpin"); if (el && el.value.trim()) return el.value.trim(); try { return localStorage.getItem(LS + "-pin") || ""; } catch (e) { return ""; } };
+function hostSkeleton() {
+  return `<div class="card"><h2 class="big">Projector: class results</h2><p class="muted" id="hstat"></p>
+    <div class="codebox"><input id="hcode" autocomplete="off" placeholder="Reveal code" maxlength="12" style="width:17ch"><button class="btn" data-act="hreveal" id="hrev">Reveal answers</button><button class="btn ghost" data-act="votes" id="hvotes">Show votes</button></div>
+    <p class="muted" id="hmsg" aria-live="polite"></p></div>
+    <div class="works" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">${ROUNDS.map(r => `<div class="card"><div class="who"><h3>${r.title}</h3><span class="muted" id="hn-${r.id}"></span></div><div class="bars" id="hb-${r.id}"></div><div id="hx-${r.id}"></div></div>`).join("")}</div>
+    <div class="card" style="margin-top:14px"><h3>Show-of-hands count</h3><p class="muted">For students without a phone: count raised hands for each answer and type the numbers here. They are added to the bars.</p>
+      <div class="works" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">${ROUNDS.map(r => `<div class="rate"><b style="grid-column:1/-1">${r.title}</b>${["A", "B", "U"].map(k => `<label for="t-${r.id}-${k}">${k === "U" ? "Not sure" : k}</label><input id="t-${r.id}-${k}" type="number" min="0" inputmode="numeric" value="${tally[r.id][k] || 0}" class="num" data-tally="${r.id}.${k}">`).join("")}</div>`).join("")}</div></div>
+    <div class="card" style="margin-top:14px"><h3>Instructor PIN</h3><p class="muted">The PIN you set in the Google Sheet's script. It lets this screen reveal the answers on every phone and start a new class. It is kept only in this browser.</p>
+      <div class="codebox"><label for="hpin" style="position:absolute;left:-9999px">Instructor PIN</label><input id="hpin" type="password" autocomplete="off" placeholder="PIN" value="${esc(pinNow())}" style="width:14ch;text-transform:none"></div></div>
+    <div class="nav" id="hnav"><button class="btn ghost" data-act="copy">Copy results</button><button class="btn ghost" data-act="newclass" id="hnew">New class</button></div>`;
+}
+function serverCounts(rid) { const R = classRes && !classRes.error && classRes.rounds && classRes.rounds[rid]; return R || { A: 0, B: 0, U: 0, la: [0, 0], lb: [0, 0], aa: [0, 0], ab: [0, 0] }; }
+function hostUpdate() {
+  if (!$("hstat")) return;
+  const R = hostAnswers && hostAnswers.rounds, n0 = classRes && !classRes.error ? classRes.n : 0;
+  $("hstat").textContent = !hasApi ? "No Google Sheet is connected yet, so only show-of-hands counts appear here. Phones still work on their own: students type the reveal code."
+    : online ? `Connected to your Google Sheet: ${n0} phone ballot${n0 === 1 ? "" : "s"} this class (${live.s.replace(/^class /, "started ")}). Phones without a connection can type the reveal code.`
+    : online === false ? "Can't reach the Google Sheet right now. Retrying every few seconds; phones still work on their own." : "Connecting to your Google Sheet…";
+  $("hrev").textContent = R ? "Revealed" : "Reveal answers"; $("hvotes").textContent = showVotes ? "Hide votes" : "Show votes";
+  for (const r of ROUNDS) {
+    const S = serverCounts(r.id), c = { A: (tally[r.id].A || 0) + S.A, B: (tally[r.id].B || 0) + S.B, U: (tally[r.id].U || 0) + S.U };
+    const n = c.A + c.B + c.U, pct = v => n ? Math.round(100 * v / n) : 0, avg = p => p[1] ? (p[0] / p[1]).toFixed(1) : "–", vis = showVotes || !!R;
+    const hum = R ? R[r.id].human : null, lab = k => R ? `${k} (${R[r.id][k].kind === "human" ? "human" : "AI"})` : k;
+    const row = (k, t, cl) => `<div class="brow"><span>${t}</span><div class="btrack"><i class="${cl}" style="width:${vis ? pct(c[k]) : 0}%"></i></div><b>${vis ? pct(c[k]) + "%" : "?"}</b></div>`;
+    $("hn-" + r.id).textContent = n + " vote" + (n === 1 ? "" : "s");
+    $("hb-" + r.id).innerHTML = row("A", "Picked " + lab("A"), hum === "A" ? "g" : "") + row("B", "Picked " + lab("B"), hum === "B" ? "g" : "") + row("U", "Not sure", "n");
+    $("hx-" + r.id).innerHTML = (R ? `<p style="margin:10px 0 0;font-size:18px"><b>${pct(c[hum])}%</b> spotted the human work: ${esc(R[r.id][hum].who)}.</p>` : "") + (S.la[1] ? `<p class="muted" style="margin:8px 0 0">Liking from phones, before → after the reveal: A ${avg(S.la)} → ${avg(S.aa)}, B ${avg(S.lb)} → ${avg(S.ab)}</p>` : "");
+  }
+}
+
+/* ---------- render and events ---------- */
+function render() {
+  drawSteps();
+  const app = $("app");
+  if (isHost()) { if (!$("hb-poem")) app.innerHTML = hostSkeleton(); hostUpdate(); $("privacy").hidden = true; return; }
+  $("privacy").hidden = false;
+  if (state.step >= 5 && !answers) state.step = state.locked ? 4 : 3;
+  const v = state.step <= 2 ? roundView(state.step) : state.step === 3 ? lockView() : state.step === 4 ? waitView() : state.step === 5 ? revealView() : resultsView();
+  app.innerHTML = v; updateMini(); wireAudio();
+}
+function wireAudio() {
+  document.querySelectorAll("audio").forEach(a => {
+    const id = a.id.slice(3), bar = $("pg-" + id), btn = document.querySelector(`[data-play="${id}"]`);
+    a.ontimeupdate = () => { if (bar && a.duration) bar.style.width = (100 * a.currentTime / a.duration) + "%"; };
+    a.onended = () => { if (btn) btn.textContent = "▶"; };
+  });
+}
+function goStep(g) { state.step = g; save(); render(); scrollTo(0, 0); tick(); }
+document.addEventListener("click", async e => {
+  const t = e.target.closest("button,[data-zoom]"); if (!t) return;
+  if (t.dataset.zoom) { const d = $("zoom"); d.querySelector("img").src = t.dataset.zoom; d.querySelector("img").alt = t.alt || ""; d.showModal(); return; }
+  if (t.dataset.k) { const [rid, f] = t.dataset.k.split("."), v = t.dataset.v; if (state.locked && !(f === "aa" || f === "ab")) return; state.b[rid][f] = /^\d$/.test(v) ? +v : v; save();
+    t.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === t)));
+    if (f === "aa" || f === "ab") queueVote(1500);
+    const i = state.step, b = state.b[rid], nx = document.querySelector(`[data-go="${i + 1}"]`); if (i <= 2 && nx) nx.disabled = !(b.g && b.c && b.la && b.lb); return; }
+  if (t.dataset.play) { const a = $("au-" + t.dataset.play); document.querySelectorAll("audio").forEach(o => { if (o !== a) { o.pause(); const ob = document.querySelector(`[data-play="${o.id.slice(3)}"]`); if (ob) ob.textContent = "▶"; } });
+    if (a.paused) { a.play().then(() => { t.textContent = "❚❚"; }).catch(() => {}); } else { a.pause(); t.textContent = "▶"; } return; }
+  if (t.dataset.go !== undefined) { const g = +t.dataset.go; if (g < 0) return; if (g <= 3 && state.locked) return; goStep(g); return; }
+  const act = t.dataset.act;
+  if (act === "lock") { state.locked = true; state.s = live.s || ""; if (live.revealed) { const a = decode(live.code); if (a) { answers = a; state.key = live.code.toUpperCase(); } } queueVote(0); goStep(answers ? 5 : 4); }
+  if (act === "code") { const code = $("code").value; const a = decode(code); if (a) { answers = a; state.key = code.trim().toUpperCase(); goStep(5); } else $("codeMsg").textContent = "That code doesn't match. Check the screen and try again."; }
+  if (act === "restart") { const id = state.id; state = fresh(); state.id = id; answers = null; classRes = null; goStep(0); }
+  if (act === "votes") { showVotes = !showVotes; hostUpdate(); }
+  if (act === "hreveal") {
+    const code = $("hcode").value.trim().toUpperCase(), a = decode(code);
+    if (!a) { $("hmsg").textContent = "That code doesn't match."; return; }
+    hostAnswers = a; hostUpdate();
+    if (!hasApi) { $("hmsg").textContent = "Answers revealed on this screen. Students type the code on their phones."; return; }
+    $("hmsg").textContent = "Answers revealed on this screen. Sending to phones…";
+    try { const r = await apiPost({ a: "reveal", pin: pinNow(), code });
+      $("hmsg").textContent = r && r.ok ? "Answers revealed. Phones that are connected update within about 10 seconds; others can type the code."
+        : r && r.error === "pin" ? "Revealed on this screen only: the PIN didn't match, so students should type the code on their phones." : "Revealed on this screen only. Students can type the code on their phones.";
+      if (r && r.ok) applyState(r);
+    } catch (x) { $("hmsg").textContent = "Couldn't reach the Google Sheet. Revealed on this screen; students can type the code."; }
+  }
+  if (act === "newclass") {
+    if (Date.now() - armNew > 5000) { armNew = Date.now(); t.textContent = "Click again to start a new class"; setTimeout(() => { if ($("hnew")) $("hnew").textContent = "New class"; }, 5000); return; }
+    armNew = 0; t.textContent = "New class";
+    tally = EMPTY(); try { localStorage.setItem(LS + "-tally", JSON.stringify(tally)); } catch (x) {}
+    hostAnswers = null; showVotes = false; $("app").innerHTML = ""; render();
+    if (!hasApi) { $("hmsg").textContent = "Counts cleared on this screen."; return; }
+    try { const r = await apiPost({ a: "newclass", pin: pinNow() });
+      if (r && r.ok) { classRes = null; applyState(r); $("hmsg").textContent = "New class started. Earlier votes stay in the Sheet but no longer count here."; tick(); }
+      else $("hmsg").textContent = r && r.error === "pin" ? "The PIN didn't match, so the Sheet still counts the earlier class. Check the PIN below." : "Couldn't start a new class in the Sheet.";
+    } catch (x) { $("hmsg").textContent = "Couldn't reach the Google Sheet to start a new class."; }
+  }
+  if (act === "copy") {
+    const out = {}; for (const r of ROUNDS) { const S = serverCounts(r.id); out[r.id] = { A: tally[r.id].A + S.A, B: tally[r.id].B + S.B, U: tally[r.id].U + S.U }; }
+    const txt = "Blind gallery results (" + new Date().toLocaleDateString() + ")\n" + ROUNDS.map(r => `${r.title}: A ${out[r.id].A}, B ${out[r.id].B}, not sure ${out[r.id].U}`).join("\n");
+    navigator.clipboard.writeText(txt).then(() => { $("hmsg").textContent = "Copied."; }).catch(() => { $("hmsg").textContent = txt; });
+  }
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.id && t.id.startsWith("rec-")) { if (state.locked) return; state.b[t.id.slice(4)].r = t.checked; save(); }
+  if (t.dataset.tally) { const [rid, k] = t.dataset.tally.split("."); tally[rid][k] = Math.max(0, parseInt(t.value || "0", 10) || 0); try { localStorage.setItem(LS + "-tally", JSON.stringify(tally)); } catch (x) {} hostUpdate(); }
+  if (t.id === "hpin") { try { localStorage.setItem(LS + "-pin", t.value.trim()); } catch (x) {} }
+});
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "code") document.querySelector('[data-act="code"]').click(); if (e.key === "Enter" && e.target.id === "hcode") document.querySelector('[data-act="hreveal"]').click(); });
+$("zoom").addEventListener("click", () => $("zoom").close());
+addEventListener("hashchange", () => { $("app").innerHTML = ""; online = null; setOnline(null); render(); tick(); });
+load(); setOnline(null); render(); tick();
+}
+</script>
+</body>
+</html>
